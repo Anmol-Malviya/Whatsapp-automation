@@ -53,10 +53,18 @@ async function bootstrap() {
       return;
     }
     try {
-      jwt.verify(token, env.JWT_SECRET);
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string; tenantId: string; role: string };
+      socket.data.user = decoded;
       next();
     } catch {
       next(new Error('Invalid token'));
+    }
+  });
+
+  io.on('connection', (socket) => {
+    const tenantId = socket.data.user?.tenantId;
+    if (tenantId) {
+      void socket.join(`tenant:${tenantId}`);
     }
   });
 

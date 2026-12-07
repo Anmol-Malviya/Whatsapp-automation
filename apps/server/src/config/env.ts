@@ -35,3 +35,14 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+if (env.NODE_ENV === 'production') {
+  if (env.JWT_SECRET.includes('dev-jwt-secret') || env.JWT_SECRET.length < 32) {
+    console.error('FATAL: Insecure JWT_SECRET in production');
+    process.exit(1);
+  }
+  if (env.ENCRYPTION_KEY.startsWith('0123456789abcdef') || env.ENCRYPTION_KEY.length < 32) {
+    console.error('FATAL: Insecure ENCRYPTION_KEY in production');
+    process.exit(1);
+  }
+}
