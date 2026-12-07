@@ -53,7 +53,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
 ];
 
 export default function DashboardPage() {
-  const [token, setAuthToken] = useState<string | null>('direct-access');
+  const [token, setAuthToken] = useState<string | null>(null);
   const [email, setEmail] = useState('admin@adhritverse.com');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');

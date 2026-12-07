@@ -19,27 +19,21 @@ declare global {
   }
 }
 
-export function authenticate(req: Request, _res: Response, next: NextFunction): void {
+export function authenticate(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
 
-  if (token) {
-    try {
-      req.user = jwt.verify(token, env.JWT_SECRET) as AuthUser;
-      next();
-      return;
-    } catch {
-      // Fall through to default admin
-    }
+  if (!token) {
+    sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
+    return;
   }
 
-  req.user = {
-    userId: 'default-admin',
-    email: 'admin@adhritverse.com',
-    role: UserRole.ADMIN,
-    tenantId: 'adhritverse-default',
-  };
-  next();
+  try {
+    req.user = jwt.verify(token, env.JWT_SECRET) as AuthUser;
+    next();
+  } catch {
+    sendError(res, 'INVALID_TOKEN', 'Invalid or expired token', 401);
+  }
 }
 
 export function authorize(...roles: UserRole[]) {

@@ -8,15 +8,21 @@ import { UserModel } from './user.model';
 export async function ensureDefaultAdmin(): Promise<void> {
   const count = await UserModel.countDocuments();
   if (count === 0) {
-    const passwordHash = await bcrypt.hash('Admin@123456', 12);
+    const email = process.env.ADMIN_EMAIL;
+    const password = process.env.ADMIN_PASSWORD;
+    if (!email || !password) {
+      logger.warn('No users found and ADMIN_EMAIL/ADMIN_PASSWORD not set; skipping admin seed');
+      return;
+    }
+    const passwordHash = await bcrypt.hash(password, 12);
     await UserModel.create({
-      email: 'admin@adhritverse.com',
+      email,
       passwordHash,
       name: 'Adhritverse Admin',
       role: UserRole.ADMIN,
       tenantId: 'adhritverse-default',
     });
-    logger.info('Seeded default admin user: admin@adhritverse.com (change password after login)');
+    logger.info({ email }, 'Seeded initial admin user from environment configuration');
   }
 }
 

@@ -46,8 +46,18 @@ async function bootstrap() {
     },
   });
 
-  io.use((_socket, next) => {
-    next();
+  io.use((socket, next) => {
+    const token = socket.handshake.auth?.token as string | undefined;
+    if (!token) {
+      next(new Error('Unauthorized'));
+      return;
+    }
+    try {
+      jwt.verify(token, env.JWT_SECRET);
+      next();
+    } catch {
+      next(new Error('Invalid token'));
+    }
   });
 
   whatsappService.setSocketIO(io);
