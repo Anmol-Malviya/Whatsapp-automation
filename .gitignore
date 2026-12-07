@@ -1,0 +1,12 @@
+node_modules/
+.next/
+dist/
+build/
+.env
+.env.local
+.env.*.local
+whatsapp_sessions/
+*.log
+npm-debug.log*
+.DS_Store
+coverage/
