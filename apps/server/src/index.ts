@@ -10,6 +10,8 @@ import { env } from './config/env';
 import { logger } from './config/logger';
 import { closeRedis, getRedisClient } from './config/redis';
 import { aiRouter } from './modules/ai/ai.routes';
+import { appointmentRouter } from './modules/appointments/appointment.routes';
+import { setAppointmentSocketIO } from './modules/appointments/appointment.service';
 import { analyticsRouter } from './modules/analytics/analytics.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { ensureDefaultAdmin } from './modules/auth/auth.service';
@@ -51,6 +53,7 @@ async function bootstrap() {
   whatsappService.setSocketIO(io);
   whatsappService.setIncomingMessageHandler(handleIncomingWhatsAppMessage);
   setOrchestratorSocketIO(io);
+  setAppointmentSocketIO(io);
 
   app.use(helmet());
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
@@ -74,6 +77,7 @@ async function bootstrap() {
   app.use('/api/v1/leads', crmRouter);
   app.use('/api/v1/quotations', quotationRouter);
   app.use('/api/v1/analytics', analyticsRouter);
+  app.use('/api/v1/appointments', appointmentRouter);
   app.use('/api/v1/system', systemRouter);
 
   app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

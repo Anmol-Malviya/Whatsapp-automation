@@ -11,6 +11,7 @@ import { logger } from '../../config/logger';
 import { generateStructuredResponse, getOrCreateAISettings } from '../ai/groq.service';
 import { validateAIResponse } from '../ai/responseValidator';
 import { classifyBusinessScope } from '../ai/scopeGuard.service';
+import { tryHandleAppointmentConversation } from '../appointments/bookingConversation.service';
 import { CustomerMemoryModel } from '../ai/ai.model';
 import { LeadModel } from '../crm/crm.model';
 import { hybridRetrieve } from '../rag/rag.service';
@@ -137,6 +138,32 @@ export async function handleIncomingWhatsAppMessage(msg: WAMessage): Promise<voi
       state: MessageState.SENT,
       aiMetadata: { intent: 'unsupported_media', model: 'policy-engine' },
     });
+    ioInstance?.emit('message:new', { conversationId: conversation._id.toString(), message: outMsg });
+    return;
+  }
+
+  const bookingReply = await tryHandleAppointmentConversation({
+    conversationId: conversation._id.toString(),
+    customerPhone: conversation.customerPhone,
+    customerName: conversation.customerName,
+    message: text,
+  });
+
+  if (bookingReply) {
+    const sentId = await whatsappService.sendTextMessage(conversation.customerJid, bookingReply);
+    const outMsg = await MessageModel.create({
+      conversationId: conversation._id,
+      waMessageId: sentId,
+      direction: MessageDirection.OUTBOUND,
+      senderType: MessageSenderType.AI,
+      messageType: 'text',
+      content: bookingReply,
+      state: MessageState.SENT,
+      aiMetadata: { intent: 'appointment_booking', model: 'booking-engine' },
+    });
+    conversation.lastMessagePreview = bookingReply.slice(0, 120);
+    conversation.lastMessageAt = new Date();
+    await conversation.save();
     ioInstance?.emit('message:new', { conversationId: conversation._id.toString(), message: outMsg });
     return;
   }

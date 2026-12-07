@@ -7,6 +7,7 @@ import {
   Bot,
   BookOpen,
   Briefcase,
+  Calendar,
   FileText,
   Inbox,
   LayoutDashboard,
@@ -29,6 +30,7 @@ type NavTab =
   | 'knowledge'
   | 'services'
   | 'leads'
+  | 'appointments'
   | 'quotations'
   | 'playground'
   | 'rag'
@@ -42,6 +44,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
   { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen },
   { id: 'services', label: 'Services & Pricing', icon: Briefcase },
   { id: 'leads', label: 'Leads / CRM', icon: Users },
+  { id: 'appointments', label: 'Appointments', icon: Calendar },
   { id: 'quotations', label: 'Quotations', icon: FileText },
   { id: 'playground', label: 'AI Playground', icon: Sparkles },
   { id: 'rag', label: 'RAG Testing', icon: Search },
@@ -67,6 +70,7 @@ export default function DashboardPage() {
   const [knowledgeDocs, setKnowledgeDocs] = useState<any[]>([]);
   const [services, setServices] = useState<any[]>([]);
   const [leads, setLeads] = useState<any[]>([]);
+  const [appointments, setAppointments] = useState<any[]>([]);
   const [quotations, setQuotations] = useState<any[]>([]);
   const [aiSettings, setAiSettings] = useState<any>(null);
 
@@ -137,6 +141,8 @@ export default function DashboardPage() {
         setServices(await apiFetch('/services'));
       } else if (tab === 'leads') {
         setLeads(await apiFetch('/leads'));
+      } else if (tab === 'appointments') {
+        setAppointments(await apiFetch('/appointments'));
       } else if (tab === 'quotations') {
         setQuotations(await apiFetch('/quotations'));
       } else if (tab === 'settings') {
@@ -553,6 +559,60 @@ export default function DashboardPage() {
                     <span className="text-xs px-2.5 py-1 rounded bg-slate-100 text-ink">
                       {l.status}
                     </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeTab === 'appointments' && (
+            <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+              {appointments.length === 0 ? (
+                <div className="p-6 text-sm text-muted">No appointments booked yet.</div>
+              ) : (
+                appointments.map((a) => (
+                  <div key={a._id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="font-medium text-sm text-primary">
+                        {a.bookingId} &bull; {a.customerName} ({a.customerPhone})
+                      </div>
+                      <div className="text-xs text-muted mt-0.5">
+                        {a.meetingPurpose} &bull; {a.meetingMode} &bull;{' '}
+                        {new Date(a.scheduledStartAt).toLocaleString('en-IN', {
+                          timeZone: a.timezone || 'Asia/Kolkata',
+                        })}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs px-2.5 py-1 rounded bg-slate-100 text-ink font-medium">
+                        {a.status}
+                      </span>
+                      {a.status === 'PENDING_APPROVAL' && (
+                        <button
+                          onClick={async () => {
+                            await apiFetch(`/appointments/${a._id}/approve`, { method: 'POST' });
+                            setAppointments(await apiFetch('/appointments'));
+                          }}
+                          className="px-2.5 py-1 bg-green-600 text-white rounded text-xs font-medium"
+                        >
+                          Approve
+                        </button>
+                      )}
+                      {a.status !== 'CANCELLED' && (
+                        <button
+                          onClick={async () => {
+                            await apiFetch(`/appointments/${a._id}/cancel`, {
+                              method: 'POST',
+                              body: JSON.stringify({ reason: 'Cancelled by admin' }),
+                            });
+                            setAppointments(await apiFetch('/appointments'));
+                          }}
+                          className="px-2.5 py-1 bg-red-600 text-white rounded text-xs font-medium"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))
               )}
