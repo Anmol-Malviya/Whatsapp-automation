@@ -1,7 +1,31 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { UserRole } from '@adhritverse/types';
 import { authenticate, authorize } from '../../middleware/auth';
+import { validateBody } from '../../middleware/validate';
 import { sendError, sendSuccess } from '../../utils/apiResponse';
+
+const updateAppointmentAllowlistSchema = z
+  .object({
+    notes: z.string().max(2000).optional(),
+    meetingLink: z.string().url().optional().or(z.literal('')),
+    assignedStaffId: z.string().optional(),
+  })
+  .strict();
+
+const updateSettingsAllowlistSchema = z
+  .object({
+    timezone: z.string().min(1).optional(),
+    slotDurationMinutes: z.number().int().min(5).max(240).optional(),
+    bufferMinutes: z.number().int().min(0).max(120).optional(),
+    minAdvanceMinutes: z.number().int().min(0).max(10080).optional(),
+    maxFutureDays: z.number().int().min(1).max(365).optional(),
+    maxDailyAppointments: z.number().int().min(1).max(200).optional(),
+    approvalMode: z.enum(['INSTANT', 'ADMIN_APPROVAL']).optional(),
+    workingHours: z.record(z.any()).optional(),
+    holidays: z.array(z.string()).optional(),
+  })
+  .strict();
 import {
   AppointmentAuditModel,
   AppointmentModel,
@@ -24,7 +48,7 @@ router.use(authenticate);
 
 router.get('/', async (req, res) => {
   const { status, search } = req.query;
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { tenantId: req.user!.tenantId };
   if (status) filter.status = status;
   if (search) {
     filter.$or = [
@@ -53,14 +77,19 @@ router.get('/settings', async (_req, res) => {
   sendSuccess(res, settings);
 });
 
-router.patch('/settings', authorize(UserRole.ADMIN, UserRole.MANAGER), async (req, res) => {
-  const settings = await AppointmentSettingsModel.findOneAndUpdate(
-    { tenantId: 'adhritverse-default' },
-    { $set: req.body },
-    { new: true, upsert: true }
-  );
-  sendSuccess(res, settings);
-});
+router.patch(
+  '/settings',
+  authorize(UserRole.ADMIN, UserRole.MANAGER),
+  validateBody(updateSettingsAllowlistSchema),
+  async (req, res) => {
+    const settings = await AppointmentSettingsModel.findOneAndUpdate(
+      { tenantId: req.user!.tenantId },
+      { $set: req.body },
+      { new: true, upsert: true }
+    );
+    sendSuccess(res, settings);
+  }
+);
 
 router.get('/staff', async (_req, res) => {
   const staff = await StaffModel.find().sort({ createdAt: -1 });
@@ -148,17 +177,22 @@ router.post('/:id/reschedule', async (req, res) => {
   }
 });
 
-router.patch('/:id', async (req, res) => {
-  const appt = await AppointmentModel.findByIdAndUpdate(
-    req.params.id,
-    { $set: req.body },
-    { new: true }
-  );
-  if (!appt) {
-    sendError(res, 'NOT_FOUND', 'Appointment not found', 404);
-    return;
+router.patch(
+  '/:id',
+  authorize(UserRole.ADMIN, UserRole.MANAGER),
+  validateBody(updateAppointmentAllowlistSchema),
+  async (req, res) => {
+    const appt = await AppointmentModel.findOneAndUpdate(
+      { _id: req.params.id, tenantId: req.user!.tenantId },
+      { $set: req.body },
+      { new: true }
+    );
+    if (!appt) {
+      sendError(res, 'NOT_FOUND', 'Appointment not found', 404);
+      return;
+    }
+    sendSuccess(res, appt);
   }
-  sendSuccess(res, appt);
-});
+);
 
 export const appointmentRouter = router;

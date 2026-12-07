@@ -11,7 +11,34 @@ export interface AvailableSlot {
   label: string;
 }
 
-const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+export function zonedLocalToUtc(dateStr: string, timeStr: string, timeZone: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const utcGuess = new Date(Date.UTC(y, m - 1, d, hh, mm, 0));
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(utcGuess);
+
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
+  const tzAsUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour') === 24 ? 0 : get('hour'),
+    get('minute'),
+    get('second')
+  );
+  const offsetMs = tzAsUtc - utcGuess.getTime();
+  return new Date(utcGuess.getTime() - offsetMs);
+}
 
 export async function getOrCreateAppointmentSettings(tenantId = 'adhritverse-default') {
   let settings = await AppointmentSettingsModel.findOne({ tenantId });
@@ -34,20 +61,17 @@ export async function getAvailableSlotsForDate(
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return [];
 
+  const tz = settings.timezone || 'Asia/Kolkata';
   const dayAnchor = new Date(Date.UTC(y, m - 1, d, 0, 0, 0));
+  const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   const dayName = DAY_NAMES[dayAnchor.getUTCDay()];
   const dayConfig = settings.workingHours?.[dayName];
   if (!dayConfig || !dayConfig.enabled) {
     return [];
   }
 
-  const [startH, startM] = dayConfig.start.split(':').map(Number);
-  const [endH, endM] = dayConfig.end.split(':').map(Number);
-
-  // Convert IST (+05:30) to UTC
-  const istOffsetMs = 5.5 * 60 * 60 * 1000;
-  const windowStartUtc = new Date(Date.UTC(y, m - 1, d, startH, startM, 0) - istOffsetMs);
-  const windowEndUtc = new Date(Date.UTC(y, m - 1, d, endH, endM, 0) - istOffsetMs);
+  const windowStartUtc = zonedLocalToUtc(dateStr, dayConfig.start, tz);
+  const windowEndUtc = zonedLocalToUtc(dateStr, dayConfig.end, tz);
 
   const slotDuration = durationMinutes || settings.slotDurationMinutes;
   const stepMs = (slotDuration + settings.bufferMinutes) * 60 * 1000;
