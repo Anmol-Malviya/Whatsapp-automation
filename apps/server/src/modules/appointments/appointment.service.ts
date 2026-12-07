@@ -94,10 +94,12 @@ export async function createAppointment(params: {
     newState: status,
   });
 
-  ioInstance?.emit(
-    status === 'PENDING_APPROVAL' ? 'appointment:approval-required' : 'appointment:created',
-    appt
-  );
+  ioInstance
+    ?.to(`tenant:${appt.tenantId}`)
+    .emit(
+      status === 'PENDING_APPROVAL' ? 'appointment:approval-required' : 'appointment:created',
+      appt
+    );
 
   return appt;
 }
@@ -128,7 +130,7 @@ export async function cancelAppointment(
     metadata: { reason },
   });
 
-  ioInstance?.emit('appointment:cancelled', appt);
+  ioInstance?.to(`tenant:${appt.tenantId}`).emit('appointment:cancelled', appt);
   return appt;
 }
 
@@ -171,6 +173,6 @@ export async function rescheduleAppointment(
     metadata: { newStartAt, newEndAt },
   });
 
-  ioInstance?.emit('appointment:rescheduled', appt);
+  ioInstance?.to(`tenant:${appt.tenantId}`).emit('appointment:rescheduled', appt);
   return appt;
 }

@@ -15,6 +15,7 @@ import { setAppointmentSocketIO } from './modules/appointments/appointment.servi
 import { analyticsRouter } from './modules/analytics/analytics.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { ensureDefaultAdmin } from './modules/auth/auth.service';
+import { UserModel } from './modules/auth/user.model';
 import { conversationRouter } from './modules/conversations/conversation.routes';
 import {
   handleIncomingWhatsAppMessage,
@@ -46,15 +47,29 @@ async function bootstrap() {
     },
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token as string | undefined;
     if (!token) {
       next(new Error('Unauthorized'));
       return;
     }
     try {
-      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string; tenantId: string; role: string };
-      socket.data.user = decoded;
+      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId?: string; tenantId?: string };
+      if (!decoded.userId || !decoded.tenantId) {
+        next(new Error('Invalid token claims'));
+        return;
+      }
+      const user = await UserModel.findById(decoded.userId).select('isActive role tenantId email');
+      if (!user || !user.isActive || user.tenantId !== decoded.tenantId) {
+        next(new Error('Forbidden'));
+        return;
+      }
+      socket.data.user = {
+        userId: user._id.toString(),
+        email: user.email,
+        role: user.role,
+        tenantId: user.tenantId,
+      };
       next();
     } catch {
       next(new Error('Invalid token'));
